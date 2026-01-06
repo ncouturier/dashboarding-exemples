@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+    develop:
+      watch:
+        # Synchroniser le répertoire de travail avec le conteneur
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .venv/
+            - .git/
+            - __pycache__/
+            - "*.pyc"
+            - .pytest_cache/
+            - .mypy_cache/
+        # Rebuild en cas de modifications des dépendances
+        - action: rebuild
+          path: ./pyproject.toml

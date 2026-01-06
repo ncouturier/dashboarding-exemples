@@ -39,7 +39,7 @@ def get_classifiers() -> Dict[str, Any]:
         "Neural Net": MLPClassifier(
             alpha=1, max_iter=1000, random_state=42
         ),
-        "AdaBoost": AdaBoostClassifier(random_state=42, algorithm="SAMME"),
+        "AdaBoost": AdaBoostClassifier(random_state=42),
         "Naive Bayes": GaussianNB(),
         "QDA": QuadraticDiscriminantAnalysis(),
     }

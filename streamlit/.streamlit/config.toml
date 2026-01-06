@@ -1,0 +1,28 @@
+# Configuration Streamlit pour l'application Exemples de Classification
+
+[theme]
+# Couleur principale (utilisée pour les boutons et éléments interactifs)
+primaryColor = "#0066cc"
+
+# Couleur de fond de la page
+backgroundColor = "#f8f9fa"
+
+# Couleur de fond secondaire (pour les widgets et la barre latérale)
+secondaryBackgroundColor = "#ffffff"
+
+# Couleur du texte
+textColor = "#262730"
+
+# Police de caractères
+font = "sans serif"
+
+[server]
+# Configuration du serveur (peut être modifiée pour le déploiement)
+headless = true
+port = 8501
+enableCORS = false
+enableXsrfProtection = true
+
+[browser]
+# Ouvrir automatiquement le navigateur au démarrage (désactivé pour Docker)
+gatherUsageStats = false
