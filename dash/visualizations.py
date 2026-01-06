@@ -1,8 +1,8 @@
 """
-Visualization functions for decision boundaries and classification results.
+Fonctions de visualisation pour les frontières de décision et les résultats de classification.
 
-Creates Plotly figures showing decision boundaries, training data, and test data
-for each classifier.
+Crée des figures Plotly montrant les frontières de décision, les données d'entraînement et de test
+pour chaque classificateur.
 """
 
 from typing import Any, Tuple
@@ -23,21 +23,21 @@ def create_decision_boundary_plot(
     resolution: float = 0.02,
 ) -> go.Figure:
     """
-    Create decision boundary visualization for a classifier.
+    Crée une visualisation de la frontière de décision pour un classificateur.
 
     Args:
-        classifier: Trained classifier
-        X_train: Training feature matrix
-        y_train: Training labels
-        X_test: Test feature matrix
-        y_test: Test labels
-        classifier_name: Name of the classifier for the title
-        resolution: Mesh grid resolution for decision boundary
+        classifier: Classificateur entraîné
+        X_train: Matrice de features d'entraînement
+        y_train: Labels d'entraînement
+        X_test: Matrice de features de test
+        y_test: Labels de test
+        classifier_name: Nom du classificateur pour le titre du graphique
+        resolution: Résolution de la grille (meshgrid) pour la frontière de décision
 
     Returns:
-        Plotly Figure object with decision boundary visualization
+        Objet Figure Plotly avec la visualisation de la frontière de décision
     """
-    # Create mesh grid
+    # Créer la grille de points
     x_min, x_max = X_train[:, 0].min() - 0.5, X_train[:, 0].max() + 0.5
     y_min, y_max = X_train[:, 1].min() - 0.5, X_train[:, 1].max() + 0.5
     xx, yy = np.meshgrid(
@@ -45,14 +45,14 @@ def create_decision_boundary_plot(
         np.arange(y_min, y_max, resolution),
     )
 
-    # Predict on mesh grid
+    # Prédire sur la grille de points
     Z = classifier.predict(np.c_[xx.ravel(), yy.ravel()])
     Z = Z.reshape(xx.shape)
 
-    # Create figure
+    # Créer la figure
     fig = go.Figure()
 
-    # Add decision boundary contour
+    # Ajouter le contour de la frontière de décision
     fig.add_trace(
         go.Contour(
             x=xx[0],
@@ -65,7 +65,7 @@ def create_decision_boundary_plot(
         )
     )
 
-    # Add training data
+    # Ajouter les données d'entraînement
     for label in [0, 1]:
         mask = y_train == label
         fig.add_trace(
@@ -83,7 +83,7 @@ def create_decision_boundary_plot(
             )
         )
 
-    # Add test data
+    # Ajouter les données de test
     for label in [0, 1]:
         mask = y_test == label
         fig.add_trace(
@@ -101,7 +101,7 @@ def create_decision_boundary_plot(
             )
         )
 
-    # Update layout
+    # Mettre à jour le layout
     fig.update_layout(
         title=classifier_name,
         xaxis_title="Feature 1",

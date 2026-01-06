@@ -247,7 +247,7 @@ def update_classifiers(
     else:  # linear
         X, y = generate_linearly_separable(n_samples=n_samples, noise=noise, random_state=seed)
 
-    # Diviser en ensembles d'entraînement et de test (60/40 split per scikit-learn example)
+    # Diviser en ensembles d'entraînement et de test (60/40 split suivant l'exemple de scikit-learn)
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.4, random_state=42
     )

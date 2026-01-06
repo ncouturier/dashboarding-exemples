@@ -1,5 +1,5 @@
 """
-Application Shiny for Python principale pour Exemples de Classification.
+Application Shiny avec exemples de Classification.
 
 Visualisation interactive des algorithmes d'apprentissage automatique pour la classification.
 """
