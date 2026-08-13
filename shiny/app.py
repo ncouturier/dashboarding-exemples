@@ -5,8 +5,9 @@ Visualisation interactive des algorithmes d'apprentissage automatique pour la cl
 """
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, Optional
 
-import plotly.graph_objects as go
 from plotly.offline import get_plotlyjs_version
 from shiny import App, reactive, render, ui
 from shiny.types import SilentException, SilentOperationInProgressException
@@ -20,6 +21,16 @@ from pipeline import TILE_HEIGHT, Run, build_decision_boundary, prepare_run
 # premier affichage, les dix emplacements resteraient vides. Le bouton « Générer »
 # masquait ce défaut, le second rendu trouvant la bibliothèque déjà chargée.
 PLOTLY_CDN = f"https://cdn.plot.ly/plotly-{get_plotlyjs_version()}.min.js"
+
+# Pool de fils dédié et borné. Le pool par défaut d'asyncio est partagé par tout le
+# processus : un afflux de calculs abandonnés y priverait les autres sessions de fils.
+#
+# La borne vaut le nombre de tuiles. En deçà, les calculs d'une même salve se
+# bloqueraient les uns les autres : un ajustement en cours et non interruptible
+# occuperait un fil dont la tuile courante a besoin. Au-delà, on paierait des fils
+# inutiles — une salve ne demande jamais plus de dix calculs.
+MAX_WORKERS = 10
+EXECUTEUR = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="tuile")
 
 # Définir l'UI
 app_ui = ui.page_fluid(
@@ -120,6 +131,12 @@ app_ui = ui.page_fluid(
                 *[
                     ui.column(
                         6,  # 2 colonnes par ligne (Bootstrap: 12/6 = 2)
+                        # L'emplacement du graphique vit dans l'interface statique, et
+                        # non dans la sortie : le contenu d'une sortie est intégralement
+                        # remplacé à chaque mise à jour, ce qui recréerait le graphique
+                        # et laisserait le précédent orphelin. Ici le même nœud est
+                        # réutilisé d'une mise à jour à l'autre par Plotly.react.
+                        ui.div(id=f"tuile_{i}", style=f"height: {TILE_HEIGHT}px;"),
                         ui.output_ui(f"classifier_{i}"),
                         class_="mb-3",
                     )
@@ -168,14 +185,15 @@ def server(input, output, session):
     # préparée qu'une fois par ajustement, pas une fois par valeur intermédiaire.
     #
     # Supersession : chaque tâche en cours est annulée avant qu'une nouvelle ne soit
-    # lancée, ce qui garantit qu'aucun résultat périmé ne peut peindre.
+    # lancée. L'annulation suffit à écarter un travail encore en file, qu'asyncio retire
+    # alors du pool avant son démarrage.
     #
-    # Cette annulation empêche l'affichage périmé, pas le calcul périmé : un travail
-    # déjà parti en fil d'exécution n'est pas interruptible en Python et va jusqu'à son
-    # terme. Sur un grand nombre d'échantillons, où le processus gaussien et le SVM RBF
-    # prennent plusieurs secondes, des ajustements rapprochés laissent donc des calculs
-    # abandonnés occuper les fils : les tuiles des paramètres courants attendent
-    # derrière eux et l'indicateur d'attente persiste après le dernier ajustement.
+    # Elle ne suffit pas pour un travail déjà parti : un fil n'est pas interruptible en
+    # Python et va jusqu'à son terme. C'est une limite du langage, pas un oubli. La
+    # session est donc revérifiée à deux moments — avant le calcul, pour ne pas lancer
+    # ce qui est déjà caduc, et après, pour ne pas peindre un résultat devenu caduc
+    # pendant le calcul. Reste qu'un ajustement enchaîné sur un grand nombre
+    # d'échantillons attend la fin des ajustements non interruptibles déjà lancés.
     #
     # Rendu progressif : obtenu par une tâche étendue par tuile. Shiny rassemble les
     # valeurs de toutes les sorties d'un même cycle dans un unique message de flush ;
@@ -183,9 +201,13 @@ def server(input, output, session):
     # Une tâche étendue sort du graphe réactif : la sortie rend immédiatement un
     # indicateur d'attente, et l'achèvement de la tâche déclenche un nouveau cycle pour
     # cette seule sortie. Dix tâches produisent dix cycles, donc dix peintures
-    # successives. Le calcul étant bloquant pour le processeur, il part en fil
-    # d'exécution séparé : sans cela les dix tâches se sérialiseraient sur la boucle
-    # d'événements et le serveur cesserait de répondre pendant le calcul.
+    # successives. Le calcul étant bloquant pour le processeur, il part dans un pool de
+    # fils dédié : sans cela les dix tâches se sérialiseraient sur la boucle d'événements
+    # et le serveur cesserait de répondre pendant le calcul.
+
+    # Session en vigueur. Un travail pris en charge alors que cette valeur a changé est
+    # devenu inutile : il rend la main sans calculer.
+    session_courante: Dict[str, Optional[Run]] = {"run": None}
 
     @reactive.calc
     def session_de_calcul() -> Run:
@@ -204,24 +226,57 @@ def server(input, output, session):
             seed=input.seed_input(),
         )
 
-    def indicateur_d_attente(classifier_name: str) -> ui.HTML:
+    def indicateur_d_attente(index: int, classifier_name: str) -> ui.HTML:
         """
-        Construire l'indicateur affiché pendant le calcul d'une tuile.
+        Masquer l'emplacement du graphique et afficher un indicateur à sa place.
 
-        Sa hauteur est celle d'une tuile : un indicateur plus court ferait descendre
-        toute la grille à chaque résultat qui arrive.
+        L'indicateur a la hauteur d'une tuile : plus court, il ferait descendre toute
+        la grille à l'arrivée de chaque résultat.
 
         Args:
+            index: Position de la tuile dans la grille
             classifier_name: Nom du classificateur en cours de calcul
 
         Returns:
             Le fragment HTML de l'indicateur
         """
         return ui.HTML(
+            f'<script>(function(){{var e=document.getElementById("tuile_{index}");'
+            f'if(e)e.style.display="none";}})();</script>'
             f'<div style="height: {TILE_HEIGHT}px; display: flex; '
             'align-items: center; justify-content: center; color: #808495; '
             'border: 1px dashed #d5d6d8; border-radius: 8px;">'
             f"⏳ {classifier_name}</div>"
+        )
+
+    def tracer(index: int, figure_json: str) -> ui.HTML:
+        """
+        Mettre à jour l'emplacement stable de la tuile avec une nouvelle figure.
+
+        Plotly.react réutilise le graphique déjà présent sur ce nœud au lieu d'en créer
+        un autre : aucun objet Plotly n'est laissé orphelin, quel que soit le nombre de
+        mises à jour.
+
+        Args:
+            index: Position de la tuile dans la grille
+            figure_json: La figure déjà sérialisée par le fil de calcul
+
+        Returns:
+            Le fragment de script qui met à jour l'emplacement
+        """
+        return ui.HTML(
+            "<script>(function(){"
+            f'var e=document.getElementById("tuile_{index}");'
+            "if(!e)return;"
+            # Plotly indisponible (CDN injoignable) : échouer visiblement plutôt que
+            # de laisser l'emplacement masqué et la grille se replier en silence.
+            "if(!window.Plotly){"
+            f'console.error("Plotly indisponible : tuile {index} non tracée");'
+            "return;}"
+            'e.style.display="";'
+            f"var f={figure_json};"
+            "Plotly.react(e, f.data, f.layout, {displayModeBar:false});"
+            "})();</script>"
         )
 
     def enregistrer_tuile(index: int, classifier_name: str) -> None:
@@ -234,7 +289,7 @@ def server(input, output, session):
         """
 
         @reactive.extended_task
-        async def calculer(run: Run) -> go.Figure:
+        async def calculer(run: Run) -> Optional[str]:
             """
             Calculer la tuile hors du graphe réactif et hors de la boucle d'événements.
 
@@ -242,20 +297,44 @@ def server(input, output, session):
             valeur réactive, sans quoi elle recréerait la dépendance qu'elle sert à
             rompre.
 
+            La figure est sérialisée ici, sur le fil de calcul. Une frontière de
+            décision compte des dizaines de milliers de points : sérialiser dans la
+            fonction de rendu bloquerait la boucle d'événements, et donc toutes les
+            sessions connectées, dix fois par ajustement.
+
             Args:
-                run: La session de calcul
+                run: La session pour laquelle ce calcul a été demandé
 
             Returns:
-                La figure de la tuile
+                La figure sérialisée, ou None si la session n'est plus en vigueur
             """
-            return await asyncio.to_thread(
-                build_decision_boundary, run, classifier_name
-            )
+
+            def travail() -> Optional[str]:
+                # Un travail encore en file alors que la session a changé rend la main
+                # sans calculer.
+                if session_courante["run"] is not run:
+                    return None
+
+                figure = build_decision_boundary(run, classifier_name)
+
+                # La session a pu changer pendant le calcul : ne pas peindre un
+                # résultat devenu périmé, la tâche relancée s'en chargera.
+                if session_courante["run"] is not run:
+                    return None
+
+                # Le contenu est injecté dans une balise <script> : une chaîne
+                # contenant </script> la fermerait par accident. Le cas est atteignable
+                # — la tuile de repli interpole le message d'une exception quelconque.
+                return figure.to_json().replace("</", "<\\/")
+
+            boucle = asyncio.get_running_loop()
+            return await boucle.run_in_executor(EXECUTEUR, travail)
 
         @reactive.effect
         def relancer() -> None:
             """Annuler la tâche en cours, puis la relancer sur la session courante."""
             run = session_de_calcul()
+            session_courante["run"] = run
             calculer.cancel()
             calculer(run)
 
@@ -263,20 +342,18 @@ def server(input, output, session):
         @render.ui
         def tuile() -> ui.HTML:
             try:
-                figure = calculer.result()
-            except SilentOperationInProgressException:
-                return indicateur_d_attente(classifier_name)
-            except SilentException:
-                # Tâche jamais lancée ou annulée : même attente côté utilisateur.
-                return indicateur_d_attente(classifier_name)
+                figure_json = calculer.result()
+            except (SilentOperationInProgressException, SilentException):
+                # Tâche en cours, jamais lancée ou annulée : même attente côté
+                # utilisateur.
+                return indicateur_d_attente(index, classifier_name)
 
-            return ui.HTML(
-                figure.to_html(
-                    include_plotlyjs=False,
-                    full_html=False,
-                    config={"displayModeBar": False},
-                )
-            )
+            if figure_json is None:
+                # Travail abandonné parce que la session avait changé ; la tâche
+                # relancée peindra.
+                return indicateur_d_attente(index, classifier_name)
+
+            return tracer(index, figure_json)
 
     for index, classifier_name in enumerate(get_classifier_names()):
         enregistrer_tuile(index, classifier_name)

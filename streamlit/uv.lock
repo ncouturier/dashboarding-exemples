@@ -154,7 +154,7 @@ requires-dist = [
     { name = "plotly", specifier = ">=5.24.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
     { name = "scikit-learn", specifier = ">=1.5.0" },
-    { name = "streamlit", specifier = ">=1.30.0" },
+    { name = "streamlit", specifier = ">=1.49.0" },
 ]
 provides-extras = ["dev"]
 

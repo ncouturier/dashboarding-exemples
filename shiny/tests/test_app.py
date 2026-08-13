@@ -79,7 +79,7 @@ def test_app_calcule_chaque_tuile_dans_une_tache_etendue() -> None:
     assert "@reactive.extended_task" in source
     # Le calcul est bloquant pour le processeur : sans passage en fil d'exécution
     # séparé, les dix tâches se sérialiseraient sur la boucle d'événements.
-    assert "asyncio.to_thread" in source
+    assert "run_in_executor" in source
 
 
 def test_app_annule_les_taches_avant_d_en_relancer() -> None:
@@ -87,6 +87,95 @@ def test_app_annule_les_taches_avant_d_en_relancer() -> None:
     source = _app_source()
 
     assert ".cancel()" in source
+
+
+def test_app_utilise_un_pool_de_fils_borne() -> None:
+    """Teste que les calculs ne partent pas dans le pool partagé par défaut.
+
+    Le pool par défaut est partagé par tout le processus : un afflux de calculs
+    abandonnés y priverait les autres sessions de fils d'exécution.
+    """
+    source = _app_source()
+
+    assert "ThreadPoolExecutor" in source
+    assert "max_workers" in source
+    # asyncio.to_thread passe par le pool partagé : il ne doit plus être utilisé.
+    assert "asyncio.to_thread" not in source
+
+
+def test_app_abandonne_un_calcul_devenu_caduc_avant_de_le_lancer() -> None:
+    """Teste qu'un calcul encore en file n'est pas lancé si les paramètres ont changé.
+
+    Un fil déjà parti n'est pas interruptible, mais un travail encore en file ne l'est
+    pas non plus : le vérifier au moment de sa prise en charge suffit à libérer
+    immédiatement le fil.
+    """
+    source = _app_source()
+
+    assert "session_courante" in source
+
+
+def test_app_echappe_la_fermeture_de_balise() -> None:
+    """Teste que le contenu injecté ne peut pas fermer la balise script par accident.
+
+    La tuile de repli interpole le message d'une exception quelconque dans la figure ;
+    un message contenant </script> terminerait le script et casserait la tuile.
+    """
+    source = _app_source()
+
+    assert '"</"' in source and '"<\\\\/"' in source
+
+
+def test_app_reverifie_la_session_apres_le_calcul() -> None:
+    """Teste qu'un résultat devenu périmé pendant le calcul n'est pas peint.
+
+    Vérifier la session avant le calcul ne couvre pas le cas où elle change pendant :
+    la tâche achevée porterait alors la frontière des paramètres précédents.
+    """
+    source = _app_source()
+
+    corps = source[source.index("def travail()") : source.index("boucle = asyncio")]
+    assert corps.count('session_courante["run"] is not run') == 2
+
+
+def test_app_sérialise_la_figure_hors_de_la_boucle() -> None:
+    """Teste que la sérialisation se fait sur le fil de calcul.
+
+    Une frontière de décision compte des dizaines de milliers de points : sérialiser
+    dans la fonction de rendu bloquerait la boucle d'événements, donc toutes les
+    sessions, dix fois par ajustement.
+    """
+    source = _app_source()
+
+    corps = source[source.index("def travail()") : source.index("boucle = asyncio")]
+    assert "to_json()" in corps
+
+
+def test_app_pool_dimensionne_pour_une_salve() -> None:
+    """Teste que le pool peut absorber une salve complète de dix tuiles.
+
+    En deçà, un ajustement non interruptible déjà lancé occuperait un fil dont une
+    tuile courante a besoin.
+    """
+    source = _app_source()
+
+    assert "MAX_WORKERS = 10" in source
+
+
+def test_app_reutilise_le_graphique_plotly() -> None:
+    """Teste qu'aucun objet Plotly n'est abandonné à chaque mise à jour.
+
+    Réinjecter un fragment HTML complet recrée le graphique et laisse le précédent
+    orphelin. Un emplacement stable mis à jour par Plotly.react réutilise le même
+    objet.
+    """
+    source = _app_source()
+
+    assert "Plotly.react" in source
+    # Les emplacements doivent vivre dans l'interface statique, hors des sorties :
+    # une sortie voit son contenu intégralement remplacé à chaque mise à jour.
+    assert 'ui.div(id=f"tuile_{i}"' in source or "ui.div(id=f'tuile_{i}'" in source
+    assert "to_html" not in source
 
 
 def test_app_affiche_un_indicateur_d_attente() -> None:

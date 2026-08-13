@@ -5,7 +5,7 @@ description = "Application Streamlit interactive pour explorer les algorithmes d
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "streamlit>=1.30.0",
+    "streamlit>=1.49.0",
     "plotly>=5.24.0",
     "scikit-learn>=1.5.0",
     "numpy>=2.0.0",
