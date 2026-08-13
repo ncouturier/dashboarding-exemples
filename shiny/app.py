@@ -4,11 +4,15 @@ Application Shiny avec exemples de Classification.
 Visualisation interactive des algorithmes d'apprentissage automatique pour la classification.
 """
 
+import asyncio
+
+import plotly.graph_objects as go
 from plotly.offline import get_plotlyjs_version
 from shiny import App, reactive, render, ui
+from shiny.types import SilentException, SilentOperationInProgressException
 
 from classifiers import get_classifier_names
-from pipeline import Run, build_decision_boundary, prepare_run
+from pipeline import TILE_HEIGHT, Run, build_decision_boundary, prepare_run
 
 # Plotly est chargé une seule fois dans l'en-tête de la page, et non réinjecté par
 # chaque tuile. Une tuile qui embarquerait sa propre balise <script> vers le CDN
@@ -163,18 +167,25 @@ def server(input, output, session):
     # et les curseurs de Shiny n'émettent qu'au relâchement. La session n'est donc
     # préparée qu'une fois par ajustement, pas une fois par valeur intermédiaire.
     #
-    # Supersession : le graphe réactif invalide les sorties dès qu'une entrée change.
-    # Une sortie invalidée est recalculée et sa version précédente n'est jamais peinte.
+    # Supersession : chaque tâche en cours est annulée avant qu'une nouvelle ne soit
+    # lancée, ce qui garantit qu'aucun résultat périmé ne peut peindre.
     #
-    # Rendu progressif : PAS obtenu ici, et c'est un résultat de la comparaison.
-    # Les dix sorties sont bien indépendantes — chacune construit sa seule tuile, là où
-    # la version précédente faisait attendre à chaque sortie la liste complète des dix
-    # figures. Mais Shiny rassemble les valeurs de toutes les sorties d'un même cycle
-    # dans un unique message de flush : rien n'est peint tant que la dixième tuile
-    # n'est pas calculée. Dash y parvient avec un callback par tuile, Streamlit avec
-    # des emplacements réservés ; Shiny demanderait des sorties asynchrones. La
-    # découpe par tuile reste nécessaire — elle est le préalable à un rendu progressif
-    # — mais elle ne suffit pas.
+    # Cette annulation empêche l'affichage périmé, pas le calcul périmé : un travail
+    # déjà parti en fil d'exécution n'est pas interruptible en Python et va jusqu'à son
+    # terme. Sur un grand nombre d'échantillons, où le processus gaussien et le SVM RBF
+    # prennent plusieurs secondes, des ajustements rapprochés laissent donc des calculs
+    # abandonnés occuper les fils : les tuiles des paramètres courants attendent
+    # derrière eux et l'indicateur d'attente persiste après le dernier ajustement.
+    #
+    # Rendu progressif : obtenu par une tâche étendue par tuile. Shiny rassemble les
+    # valeurs de toutes les sorties d'un même cycle dans un unique message de flush ;
+    # une sortie qui calcule pendant le cycle fait donc attendre les neuf autres.
+    # Une tâche étendue sort du graphe réactif : la sortie rend immédiatement un
+    # indicateur d'attente, et l'achèvement de la tâche déclenche un nouveau cycle pour
+    # cette seule sortie. Dix tâches produisent dix cycles, donc dix peintures
+    # successives. Le calcul étant bloquant pour le processeur, il part en fil
+    # d'exécution séparé : sans cela les dix tâches se sérialiseraient sur la boucle
+    # d'événements et le serveur cesserait de répondre pendant le calcul.
 
     @reactive.calc
     def session_de_calcul() -> Run:
@@ -193,19 +204,72 @@ def server(input, output, session):
             seed=input.seed_input(),
         )
 
+    def indicateur_d_attente(classifier_name: str) -> ui.HTML:
+        """
+        Construire l'indicateur affiché pendant le calcul d'une tuile.
+
+        Sa hauteur est celle d'une tuile : un indicateur plus court ferait descendre
+        toute la grille à chaque résultat qui arrive.
+
+        Args:
+            classifier_name: Nom du classificateur en cours de calcul
+
+        Returns:
+            Le fragment HTML de l'indicateur
+        """
+        return ui.HTML(
+            f'<div style="height: {TILE_HEIGHT}px; display: flex; '
+            'align-items: center; justify-content: center; color: #808495; '
+            'border: 1px dashed #d5d6d8; border-radius: 8px;">'
+            f"⏳ {classifier_name}</div>"
+        )
+
     def enregistrer_tuile(index: int, classifier_name: str) -> None:
         """
-        Déclarer la sortie d'une tuile, à position fixe dans la grille.
+        Déclarer la tâche et la sortie d'une tuile, à position fixe dans la grille.
 
         Args:
             index: Position de la tuile dans la grille
             classifier_name: Nom du classificateur affiché à cette position
         """
 
+        @reactive.extended_task
+        async def calculer(run: Run) -> go.Figure:
+            """
+            Calculer la tuile hors du graphe réactif et hors de la boucle d'événements.
+
+            La session est passée en argument : une tâche étendue ne doit lire aucune
+            valeur réactive, sans quoi elle recréerait la dépendance qu'elle sert à
+            rompre.
+
+            Args:
+                run: La session de calcul
+
+            Returns:
+                La figure de la tuile
+            """
+            return await asyncio.to_thread(
+                build_decision_boundary, run, classifier_name
+            )
+
+        @reactive.effect
+        def relancer() -> None:
+            """Annuler la tâche en cours, puis la relancer sur la session courante."""
+            run = session_de_calcul()
+            calculer.cancel()
+            calculer(run)
+
         @output(id=f"classifier_{index}")
         @render.ui
         def tuile() -> ui.HTML:
-            figure = build_decision_boundary(session_de_calcul(), classifier_name)
+            try:
+                figure = calculer.result()
+            except SilentOperationInProgressException:
+                return indicateur_d_attente(classifier_name)
+            except SilentException:
+                # Tâche jamais lancée ou annulée : même attente côté utilisateur.
+                return indicateur_d_attente(classifier_name)
+
             return ui.HTML(
                 figure.to_html(
                     include_plotlyjs=False,

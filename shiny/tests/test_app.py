@@ -47,21 +47,56 @@ def test_app_utilise_le_vocabulaire_du_glossaire() -> None:
     assert "Seed Aléatoire" not in interface
 
 
+def _app_source() -> str:
+    """Lire le source de l'application."""
+    from pathlib import Path
+
+    return (Path(__file__).parent.parent / "app.py").read_text(encoding="utf-8")
+
+
 def test_app_construit_chaque_tuile_independamment() -> None:
     """Teste que le calcul partagé s'arrête à la session, pas aux dix figures.
 
-    Chaque sortie ne construit que sa propre tuile. Cela ne suffit pas à obtenir un
-    rendu progressif — Shiny regroupe les valeurs de toutes les sorties d'un cycle
-    dans un seul message — mais c'en est le préalable, et cela évite que chaque
-    sortie recalcule les dix figures.
+    Chaque tuile est construite séparément : c'est le préalable au rendu progressif,
+    et cela évite que chaque sortie recalcule les dix figures.
     """
-    from pathlib import Path
-
-    source = (Path(__file__).parent.parent / "app.py").read_text(encoding="utf-8")
+    source = _app_source()
 
     assert "def session_de_calcul() -> Run:" in source
-    assert "build_decision_boundary(session_de_calcul(), classifier_name)" in source
     assert "trained_classifiers" not in source
+
+
+def test_app_calcule_chaque_tuile_dans_une_tache_etendue() -> None:
+    """Teste le rendu progressif : chaque tuile sort du graphe réactif.
+
+    Shiny rassemble les valeurs de toutes les sorties d'un même cycle dans un unique
+    message de flush. Une sortie qui calcule pendant le cycle fait donc attendre les
+    neuf autres. Une tâche étendue rend la main immédiatement et déclenche, à son
+    achèvement, un cycle pour sa seule sortie — d'où dix peintures successives.
+    """
+    source = _app_source()
+
+    assert "@reactive.extended_task" in source
+    # Le calcul est bloquant pour le processeur : sans passage en fil d'exécution
+    # séparé, les dix tâches se sérialiseraient sur la boucle d'événements.
+    assert "asyncio.to_thread" in source
+
+
+def test_app_annule_les_taches_avant_d_en_relancer() -> None:
+    """Teste la supersession : aucune tâche périmée ne peut peindre."""
+    source = _app_source()
+
+    assert ".cancel()" in source
+
+
+def test_app_affiche_un_indicateur_d_attente() -> None:
+    """Teste qu'une tuile en cours de calcul montre son état plutôt que du vide."""
+    source = _app_source()
+
+    assert "SilentOperationInProgressException" in source
+    # L'indicateur doit avoir la hauteur d'une tuile, sinon la grille se décale
+    # lorsqu'un résultat arrive.
+    assert "TILE_HEIGHT" in source
 
 
 def test_app_has_all_inputs() -> None:

@@ -12,7 +12,7 @@ Application Shiny for Python interactive pour explorer les algorithmes de classi
 - **3 jeux de données synthétiques** : Lunes, cercles et données linéairement séparables avec des paramètres configurables.
 - **Contrôles interactifs** : Ajustez le niveau de bruit, le nombre d'échantillons et la graine.
 - **Mise à jour continue** : Les frontières de décision se recalculent au fil de vos ajustements, sans validation, à positions fixes.
-- **Rendu groupé** : contrairement à Dash et Streamlit, Shiny rassemble les valeurs de toutes les sorties d'un même cycle dans un unique message : les dix tuiles apparaissent ensemble, une fois la dernière calculée.
+- **Rendu progressif** : chaque tuile s'affiche dès que son résultat est prêt, un indicateur d'attente occupant sa place entretemps. Shiny rassemblant les valeurs de toutes les sorties d'un même cycle dans un unique message, ce résultat demande une tâche étendue par tuile — là où Dash y parvient avec un callback par tuile et Streamlit avec des emplacements réservés.
 - **Score par classificateur** : Chaque tuile porte la proportion de points de l'ensemble de test correctement classés.
 - **Réactivité puissante** : Grâce au système de calculs réactifs de Shiny for Python.
 - **Objectif pédagogique** : Comprenez le comportement des algorithmes grâce à des expérimentations pratiques.

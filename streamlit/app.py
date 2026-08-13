@@ -167,9 +167,10 @@ for placeholder, name in zip(placeholders, classifier_names):
 
 # Remplir chaque emplacement dès que son résultat est prêt
 for index, (placeholder, name) in enumerate(zip(placeholders, classifier_names)):
+    # La largeur vaut « stretch » par défaut ; use_container_width est déprécié et sa
+    # suppression est annoncée depuis fin 2025.
     placeholder.plotly_chart(
         build_tile(dataset_type, noise, n_samples, seed, name),
-        use_container_width=True,
         key=f"plot_{index}",
     )
 
