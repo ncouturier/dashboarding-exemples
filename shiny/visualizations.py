@@ -101,6 +101,23 @@ def create_decision_boundary_plot(
             )
         )
 
+    # Annoter le score : proportion de points de l'ensemble de test correctement
+    # classés, dans un coin plutôt que dans le titre — sous mise à jour continue, une
+    # valeur qui bouge dans le titre rend la lecture instable.
+    fig.add_annotation(
+        x=0.99,
+        y=0.02,
+        xref="paper",
+        yref="paper",
+        text=f"{classifier.score(X_test, y_test):.2f}",
+        showarrow=False,
+        xanchor="right",
+        yanchor="bottom",
+        font=dict(size=14, color="black"),
+        bgcolor="rgba(255, 255, 255, 0.7)",
+        borderpad=2,
+    )
+
     # Mettre à jour le layout
     fig.update_layout(
         title=classifier_name,

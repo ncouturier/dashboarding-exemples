@@ -17,29 +17,42 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
+# Graine par défaut : celle de l'exemple de scikit-learn dont ce dépôt s'inspire
+DEFAULT_SEED = 42
 
-def get_classifiers() -> Dict[str, Any]:
+
+def get_classifiers(seed: int = DEFAULT_SEED) -> Dict[str, Any]:
     """
     Obtenir tous les classificateurs avec les hyperparamètres de l'exemple de scikit-learn.
+
+    Seuls les hyperparamètres aléatoires dépendent de la graine ; tous les autres
+    (C, gamma, max_depth, alpha…) appartiennent au dispositif constant et restent figés.
+
+    Trois classificateurs sont déterministes et n'acceptent aucune graine : Nearest
+    Neighbors, Naive Bayes et QDA. Ce n'est pas un oubli — leur ajustement ne comporte
+    aucune part d'aléatoire.
+
+    Args:
+        seed: Graine des sept classificateurs stochastiques
 
     Returns:
         Dictionnaire associant les noms des classificateurs aux objets classificateurs instanciés
     """
     classifiers: Dict[str, Any] = {
         "Nearest Neighbors": KNeighborsClassifier(n_neighbors=3),
-        "Linear SVM": SVC(kernel="linear", C=0.025, random_state=42),
-        "RBF SVM": SVC(gamma=2, C=1, random_state=42),
+        "Linear SVM": SVC(kernel="linear", C=0.025, random_state=seed),
+        "RBF SVM": SVC(gamma=2, C=1, random_state=seed),
         "Gaussian Process": GaussianProcessClassifier(
-            kernel=1.0 * RBF(1.0), random_state=42
+            kernel=1.0 * RBF(1.0), random_state=seed
         ),
-        "Decision Tree": DecisionTreeClassifier(max_depth=5, random_state=42),
+        "Decision Tree": DecisionTreeClassifier(max_depth=5, random_state=seed),
         "Random Forest": RandomForestClassifier(
-            max_depth=5, n_estimators=10, max_features=1, random_state=42
+            max_depth=5, n_estimators=10, max_features=1, random_state=seed
         ),
         "Neural Net": MLPClassifier(
-            alpha=1, max_iter=1000, random_state=42
+            alpha=1, max_iter=1000, random_state=seed
         ),
-        "AdaBoost": AdaBoostClassifier(random_state=42),
+        "AdaBoost": AdaBoostClassifier(random_state=seed),
         "Naive Bayes": GaussianNB(),
         "QDA": QuadraticDiscriminantAnalysis(),
     }
@@ -49,6 +62,9 @@ def get_classifiers() -> Dict[str, Any]:
 def get_classifier_names() -> List[str]:
     """
     Obtenir la liste de tous les noms des classificateurs.
+
+    L'ordre est stable et ne dépend pas de la graine : c'est lui qui fixe la position
+    de chaque tuile dans la grille.
 
     Returns:
         Liste de noms des classificateurs dans l'ordre d'affichage

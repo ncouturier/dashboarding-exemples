@@ -23,9 +23,6 @@ from visualizations import create_decision_boundary_plot
 # Proportion de l'ensemble de test, suivant l'exemple de scikit-learn
 TEST_SIZE = 0.4
 
-# Graine de la répartition en ensembles, figée pour l'instant
-SPLIT_RANDOM_STATE = 42
-
 # Résolution de la grille utilisée pour tracer la frontière de décision
 GRID_RESOLUTION = 0.02
 
@@ -36,19 +33,24 @@ TILE_HEIGHT = 300
 @dataclass(frozen=True)
 class Run:
     """
-    Une session de calcul : le jeu de données généré et sa répartition.
+    Une session de calcul : le jeu de données généré, sa répartition, et la graine.
+
+    La graine est conservée parce qu'elle porte au-delà de la génération des données :
+    elle détermine aussi l'ajustement des classificateurs stochastiques.
 
     Attributes:
         X_train: Caractéristiques de l'ensemble d'entraînement
         y_train: Labels de l'ensemble d'entraînement
         X_test: Caractéristiques de l'ensemble de test
         y_test: Labels de l'ensemble de test
+        seed: Graine de la session
     """
 
     X_train: NDArray[np.float64]
     y_train: NDArray[np.int64]
     X_test: NDArray[np.float64]
     y_test: NDArray[np.int64]
+    seed: int
 
 
 def prepare_run(dataset_type: str, noise: float, n_samples: int, seed: int) -> Run:
@@ -59,7 +61,7 @@ def prepare_run(dataset_type: str, noise: float, n_samples: int, seed: int) -> R
         dataset_type: Forme du jeu de données ('moons', 'circles' ou 'linear')
         noise: Écart-type du bruit gaussien
         n_samples: Nombre total d'échantillons
-        seed: Graine de la génération du jeu de données
+        seed: Graine de la génération du jeu de données et de sa répartition
 
     Returns:
         La session de calcul correspondante
@@ -81,10 +83,12 @@ def prepare_run(dataset_type: str, noise: float, n_samples: int, seed: int) -> R
         raise ValueError(f"Forme de jeu de données inconnue: {dataset_type}")
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=TEST_SIZE, random_state=SPLIT_RANDOM_STATE
+        X, y, test_size=TEST_SIZE, random_state=seed
     )
 
-    return Run(X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test)
+    return Run(
+        X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test, seed=seed
+    )
 
 
 def build_decision_boundary(run: Run, classifier_name: str) -> go.Figure:
@@ -101,7 +105,7 @@ def build_decision_boundary(run: Run, classifier_name: str) -> go.Figure:
     Raises:
         ValueError: Si le nom de classificateur est inconnu
     """
-    classifiers = get_classifiers()
+    classifiers = get_classifiers(seed=run.seed)
     if classifier_name not in classifiers:
         raise ValueError(f"Classificateur inconnu: {classifier_name}")
 
