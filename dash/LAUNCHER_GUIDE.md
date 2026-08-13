@@ -141,7 +141,7 @@ chmod +x start-docker-simple.sh
 ### Option 3: Development Mode
 **Utilisez quand :**
 - ✅ Développement actif
-- ✅ Tests de modifications en temps réel
+- ✅ Rechargement à chaud lors des modifications du code
 - ✅ Besoin de rechargement automatique
 
 **Note :** Les modifications du code sont synchronisées automatiquement sans rebuild

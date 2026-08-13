@@ -25,8 +25,12 @@ def create_decision_boundary_plot(
     """
     Créer une visualisation de la frontière de décision pour un classificateur.
 
+    La figure porte, dans un coin, le score du classificateur sur l'ensemble de test.
+    Le classificateur doit donc être déjà ajusté : la fonction l'évalue, en plus de
+    prédire sur la grille.
+
     Args:
-        classifier: Classificateur entraîné
+        classifier: Classificateur déjà ajusté sur l'ensemble d'entraînement
         X_train: Matrice de caractéristiques d'entraînement
         y_train: Labels d'entraînement
         X_test: Matrice de caractéristiques de test

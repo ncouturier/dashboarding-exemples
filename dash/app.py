@@ -4,11 +4,11 @@ Application Dash principale pour Exemples de Classification.
 Visualisation interactive des algorithmes d'apprentissage automatique pour la classification.
 """
 
-from typing import Any, List
+from typing import Any
 
 import dash
 import dash_bootstrap_components as dbc
-from dash import Input, Output, State, dcc, html
+from dash import Input, Output, dcc, html
 
 from classifiers import get_classifier_names
 from pipeline import build_decision_boundary, prepare_run
@@ -26,12 +26,12 @@ classifier_names = get_classifier_names()
 # Barre latérale avec contrôles
 sidebar = dbc.Col(
     [
-        html.H4("Configuration du Dataset", className="mb-4"),
-        # Sélecteur de type de dataset
+        html.H4("Configuration du jeu de données", className="mb-4"),
+        # Sélecteur de forme de jeu de données
         dbc.Card(
             dbc.CardBody(
                 [
-                    html.Label("Type de Dataset", className="fw-bold mb-2"),
+                    html.Label("Type de jeu de données", className="fw-bold mb-2"),
                     dcc.Dropdown(
                         id="dataset-selector",
                         options=[  # type: ignore[arg-type]
@@ -52,12 +52,15 @@ sidebar = dbc.Col(
             dbc.CardBody(
                 [
                     html.Label("Niveau de Bruit", className="fw-bold mb-2"),
+                    # updatemode="mouseup" : le curseur n'émet qu'au relâchement, pas
+                    # pendant le glissement. C'est l'anti-rebond natif de Dash.
                     dcc.Slider(
                         id="noise-slider",
                         min=0.0,
                         max=1.0,
                         step=0.05,
                         value=0.3,
+                        updatemode="mouseup",
                         marks={i / 10: f"{i/10:.1f}" for i in range(0, 11, 2)},
                         tooltip={"placement": "bottom", "always_visible": True},
                     ),
@@ -69,11 +72,15 @@ sidebar = dbc.Col(
                         max=500,
                         step=50,
                         value=100,
+                        updatemode="mouseup",
                         marks={i: str(i) for i in range(50, 501, 100)},
                         tooltip={"placement": "bottom", "always_visible": True},
                     ),
                     html.Hr(),
-                    html.Label("Seed Aléatoire (pour la reproductibilité)", className="fw-bold mb-2 mt-3"),
+                    html.Label("Graine", className="fw-bold mb-2 mt-3"),
+                    # debounce=True : le champ n'émet qu'à la validation ou à la perte
+                    # du focus, pas à chaque frappe. C'est l'anti-rebond natif de Dash
+                    # pour une entrée textuelle.
                     dbc.Input(
                         id="seed-input",
                         type="number",
@@ -81,19 +88,12 @@ sidebar = dbc.Col(
                         min=0,
                         max=9999,
                         step=1,
+                        debounce=True,
                         className="mb-3",
                     ),
                 ]
             ),
             className="mb-3",
-        ),
-        # Generate Button
-        dbc.Button(
-            "Générer les Visualisations",
-            id="generate-button",
-            color="primary",
-            size="lg",
-            className="w-100 mb-3",
         ),
         # Information Card
         dbc.Card(
@@ -102,13 +102,14 @@ sidebar = dbc.Col(
                     html.H6("ℹ️ Comment Utiliser", className="mb-2"),
                     html.P(
                         [
-                            "1. Sélectionnez un type de dataset",
+                            "1. Sélectionnez une forme de jeu de données",
                             html.Br(),
                             "2. Ajustez le bruit et le nombre d'échantillons",
                             html.Br(),
-                            "3. Définissez un seed aléatoire",
+                            "3. Définissez une graine",
                             html.Br(),
-                            "4. Cliquez sur 'Générer' pour visualiser",
+                            "4. Les frontières de décision se mettent à jour au fil "
+                            "de vos ajustements",
                         ],
                         className="small mb-0",
                     ),
@@ -124,29 +125,28 @@ sidebar = dbc.Col(
 # Main content area with classifier grid
 main_content = dbc.Col(
     [
-        # Loading indicator
-        dcc.Loading(
-            id="loading",
-            type="circle",
-            children=[
-                # Grid of classifier visualizations (2x5 layout)
-                dbc.Row(
-                    [
-                        dbc.Col(
-                            dcc.Graph(
-                                id=f"classifier-{i}",
-                                config={"displayModeBar": False},
-                                style={"height": "350px"},
-                            ),
-                            width=6,
-                            lg=6,
-                            className="mb-3",
-                        )
-                        for i in range(10)
-                    ],
-                    className="g-3",
-                ),
+        # Grille 2x5 à positions fixes. Chaque tuile a son propre indicateur de
+        # chargement : elle s'affiche dès que son résultat arrive, sans attendre les
+        # neuf autres, et sans jamais quitter son emplacement.
+        dbc.Row(
+            [
+                dbc.Col(
+                    dcc.Loading(
+                        id=f"loading-{i}",
+                        type="circle",
+                        children=dcc.Graph(
+                            id=f"classifier-{i}",
+                            config={"displayModeBar": False},
+                            style={"height": "350px"},
+                        ),
+                    ),
+                    width=6,
+                    lg=6,
+                    className="mb-3",
+                )
+                for i in range(10)
             ],
+            className="g-3",
         ),
     ],
     width=9,
@@ -199,42 +199,48 @@ app.layout = dbc.Container(
 )
 
 
-# Callback principal - génère toutes les visualisations
-@app.callback(
-    [Output(f"classifier-{i}", "figure") for i in range(10)],
-    Input("generate-button", "n_clicks"),
-    [
-        State("dataset-selector", "value"),
-        State("noise-slider", "value"),
-        State("samples-slider", "value"),
-        State("seed-input", "value"),
-    ],
-    prevent_initial_call=False,
-)
-def update_classifiers(
-    n_clicks: int | None,
-    dataset_type: str,
-    noise: float,
-    n_samples: int,
-    seed: int,
-) -> List[Any]:
+# Mise à jour continue — comment Dash s'y prend
+#
+# Anti-rebond : porté par les composants eux-mêmes — updatemode="mouseup" sur les
+# curseurs, debounce=True sur le champ de la graine. Aucun délai à gérer côté serveur.
+#
+# Supersession : Dash numérote ses requêtes de callback et ignore la réponse d'une
+# requête périmée lorsqu'une plus récente est partie. Un calcul devenu caduc ne peut
+# donc pas peindre.
+#
+# Rendu progressif : un callback par tuile plutôt qu'un callback à dix sorties. Chaque
+# réponse arrive indépendamment et peint sa tuile, sans attendre les neuf autres.
+
+
+def _register_tile_callback(index: int, classifier_name: str) -> None:
     """
-    Met à jour toutes les visualisations des classificateurs en fonction des entrées utilisateur.
+    Déclarer le callback de la tuile d'un classificateur.
 
     Args:
-        n_clicks: Nombre de fois que le bouton 'Générer' a été cliqué
-        dataset_type: Type de dataset ('moons', 'circles', ou 'linear')
-        noise: Niveau de bruit pour la génération du dataset
-        n_samples: Nombre d'échantillons à générer
-        seed: Seed aléatoire pour la reproductibilité
-
-    Returns:
-        liste de 10 figures Plotly, une pour chaque classificateur
+        index: Position de la tuile dans la grille, fixe
+        classifier_name: Nom du classificateur affiché à cette position
     """
-    run = prepare_run(
-        dataset_type=dataset_type, noise=noise, n_samples=n_samples, seed=seed
+
+    @app.callback(
+        Output(f"classifier-{index}", "figure"),
+        Input("dataset-selector", "value"),
+        Input("noise-slider", "value"),
+        Input("samples-slider", "value"),
+        Input("seed-input", "value"),
+        prevent_initial_call=False,
     )
-    return [build_decision_boundary(run, name) for name in classifier_names]
+    def update_tile(
+        dataset_type: str, noise: float, n_samples: int, seed: int
+    ) -> Any:
+        """Recalculer cette tuile à chaque modification d'un paramètre."""
+        run = prepare_run(
+            dataset_type=dataset_type, noise=noise, n_samples=n_samples, seed=seed
+        )
+        return build_decision_boundary(run, classifier_name)
+
+
+for tile_index, tile_name in enumerate(classifier_names):
+    _register_tile_callback(tile_index, tile_name)
 
 
 if __name__ == "__main__":

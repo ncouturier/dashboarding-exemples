@@ -51,6 +51,30 @@ def test_prepare_run_accepte_les_trois_formes(dataset_type: str) -> None:
     assert len(run.X_test) == len(run.y_test)
 
 
+def test_prepare_run_graine_absente_retombe_sur_la_valeur_par_defaut() -> None:
+    """Teste qu'une graine absente ne rend pas la session non déterministe.
+
+    Un champ numérique vidé par l'utilisateur transmet None. Sans garde, chaque tuile
+    préparerait sa propre session et la grille afficherait dix jeux de données
+    différents.
+    """
+    sans_graine = prepare_run("moons", noise=0.3, n_samples=100, seed=None)
+    par_defaut = prepare_run("moons", noise=0.3, n_samples=100, seed=42)
+
+    np.testing.assert_array_equal(sans_graine.X_train, par_defaut.X_train)
+    assert sans_graine.seed == 42
+
+
+def test_prepare_run_borne_une_graine_hors_limites() -> None:
+    """Teste qu'une graine hors des bornes du contrôle est ramenée dans l'intervalle.
+
+    Les attributs min/max d'un champ HTML ne sont que des indications : une valeur
+    négative ou démesurée atteint le serveur et ferait échouer scikit-learn.
+    """
+    assert prepare_run("moons", noise=0.3, n_samples=100, seed=-1).seed == 0
+    assert prepare_run("moons", noise=0.3, n_samples=100, seed=10**12).seed == 9999
+
+
 def test_prepare_run_refuse_une_forme_inconnue() -> None:
     """Teste qu'un type de jeu de données inconnu échoue explicitement."""
     with pytest.raises(ValueError):
@@ -166,7 +190,12 @@ def test_le_score_porte_sur_l_ensemble_de_test() -> None:
     score_entrainement = classifier.score(run.X_train, run.y_train)
     score_test = classifier.score(run.X_test, run.y_test)
 
-    assert score_entrainement != score_test, "cas de test mal choisi : les scores coïncident"
+    # L'écart doit dépasser largement l'arrondi à deux décimales, sinon la dernière
+    # assertion ne distinguerait plus les deux scores.
+    assert score_entrainement - score_test > 0.05, (
+        "cas de test mal choisi : l'écart entre les deux scores est trop faible "
+        f"({score_entrainement:.3f} contre {score_test:.3f})"
+    )
 
     annote = score_affiche(build_decision_boundary(run, "Decision Tree"))
     assert annote is not None

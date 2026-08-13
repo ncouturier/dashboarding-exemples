@@ -10,18 +10,23 @@ les trois implémentations et c'est cette identité qui rend la comparaison vali
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 import plotly.graph_objects as go
 from numpy.typing import NDArray
 from sklearn.model_selection import train_test_split
 
-from classifiers import get_classifiers
+from classifiers import DEFAULT_SEED, get_classifiers
 from datasets import generate_circles, generate_linearly_separable, generate_moons
 from visualizations import create_decision_boundary_plot
 
 # Proportion de l'ensemble de test, suivant l'exemple de scikit-learn
 TEST_SIZE = 0.4
+
+# Bornes de la graine, identiques aux contrôles des trois interfaces
+SEED_MIN = 0
+SEED_MAX = 9999
 
 # Résolution de la grille utilisée pour tracer la frontière de décision
 GRID_RESOLUTION = 0.02
@@ -53,7 +58,30 @@ class Run:
     seed: int
 
 
-def prepare_run(dataset_type: str, noise: float, n_samples: int, seed: int) -> Run:
+def normalise_seed(seed: Optional[int]) -> int:
+    """
+    Ramener une graine venue de l'interface dans un intervalle exploitable.
+
+    Un champ numérique vidé transmet None, et les attributs min/max d'un champ HTML ne
+    sont que des indications : une valeur absente ou hors bornes atteint le serveur.
+    Sans cette garde, une graine absente rendrait la session non déterministe — chaque
+    tuile préparerait la sienne et la grille afficherait dix jeux de données
+    différents — et une valeur hors bornes ferait échouer scikit-learn.
+
+    Args:
+        seed: Graine telle que transmise par l'interface, éventuellement absente
+
+    Returns:
+        Une graine comprise entre SEED_MIN et SEED_MAX
+    """
+    if seed is None:
+        return DEFAULT_SEED
+    return max(SEED_MIN, min(SEED_MAX, int(seed)))
+
+
+def prepare_run(
+    dataset_type: str, noise: float, n_samples: int, seed: Optional[int]
+) -> Run:
     """
     Générer un jeu de données et le répartir en ensembles d'entraînement et de test.
 
@@ -69,6 +97,8 @@ def prepare_run(dataset_type: str, noise: float, n_samples: int, seed: int) -> R
     Raises:
         ValueError: Si la forme de jeu de données est inconnue
     """
+    seed = normalise_seed(seed)
+
     if dataset_type == "moons":
         X, y = generate_moons(n_samples=n_samples, noise=noise, random_state=seed)
     elif dataset_type == "circles":

@@ -4,14 +4,15 @@ Application Dash interactive pour explorer les algorithmes de classification aut
 
 ## Présentation
 
-**Exemples de Classification** est une application web éducative qui permet aux utilisateurs de visualiser et comparer différents algorithmes de classification en temps réel. Construite avec Dash et scikit-learn, elle offre un environnement interactif pour comprendre comment les classificateurs créent des frontières de décision sur divers jeux de données synthétiques.
+**Exemples de Classification** est une application web éducative qui permet aux utilisateurs de visualiser et comparer différents algorithmes de classification. Construite avec Dash et scikit-learn, elle offre un environnement interactif pour comprendre comment les classificateurs créent des frontières de décision sur divers jeux de données synthétiques.
 
 ### Fonctionnalités
 
 - **10 algorithmes de classification** : Découvrez les plus proches voisins, SVM linéaire, SVM RBF, processus gaussien, arbre de décision, forêt aléatoire, réseau de neurones, AdaBoost, Naive Bayes et QDA.
 - **3 jeux de données synthétiques** : Lunes, cercles et données linéairement séparables avec des paramètres configurables.
-- **Contrôles interactifs** : Ajustez le niveau de bruit, le nombre d’échantillons et la graine aléatoire.
-- **Visualisation en temps réel** : Observez les frontières de décision se mettre à jour instantanément lors du changement de paramètres.
+- **Contrôles interactifs** : Ajustez le niveau de bruit, le nombre d’échantillons et la graine.
+- **Mise à jour continue** : Les frontières de décision se recalculent au fil de vos ajustements, sans validation ; chaque tuile s'affiche dès que son résultat est prêt, à position fixe.
+- **Score par classificateur** : Chaque tuile porte la proportion de points de l'ensemble de test correctement classés.
 - **Objectif pédagogique** : Comprenez le comportement des algorithmes grâce à des expérimentations pratiques.
 
 ## Prérequis
@@ -180,7 +181,9 @@ Dépendances de développement :
 2. **Ajuster les paramètres** :
    - Niveau de bruit : Contrôle la difficulté de séparation des classes
    - Nombre d’échantillons : Nombre de points à générer
-   - Graine aléatoire : Pour reproductibilité
+   - Graine : Détermine le jeu de données, sa répartition en ensembles et
+     l'ajustement des sept classificateurs stochastiques ; les trois classificateurs
+     déterministes n'en dépendent pas
 3. **Voir les résultats** : Observez comment chaque classificateur crée des frontières de décision
 4. **Expérimenter** : Testez différentes combinaisons pour comprendre le comportement des algorithmes
 

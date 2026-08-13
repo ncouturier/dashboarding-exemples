@@ -4,14 +4,16 @@ Application Shiny for Python interactive pour explorer les algorithmes de classi
 
 ## Présentation
 
-**Exemples de Classification** est une application web éducative qui permet aux utilisateurs de visualiser et comparer différents algorithmes de classification en temps réel. Construite avec Shiny for Python et scikit-learn, elle offre un environnement interactif pour comprendre comment les classificateurs créent des frontières de décision sur divers jeux de données synthétiques.
+**Exemples de Classification** est une application web éducative qui permet aux utilisateurs de visualiser et comparer différents algorithmes de classification. Construite avec Shiny for Python et scikit-learn, elle offre un environnement interactif pour comprendre comment les classificateurs créent des frontières de décision sur divers jeux de données synthétiques.
 
 ### Fonctionnalités
 
 - **10 algorithmes de classification** : Découvrez les plus proches voisins, SVM linéaire, SVM RBF, processus gaussien, arbre de décision, forêt aléatoire, réseau de neurones, AdaBoost, Naive Bayes et QDA.
 - **3 jeux de données synthétiques** : Lunes, cercles et données linéairement séparables avec des paramètres configurables.
-- **Contrôles interactifs** : Ajustez le niveau de bruit, le nombre d'échantillons et la graine aléatoire.
-- **Visualisation en temps réel** : Observez les frontières de décision se mettre à jour instantanément lors du changement de paramètres.
+- **Contrôles interactifs** : Ajustez le niveau de bruit, le nombre d'échantillons et la graine.
+- **Mise à jour continue** : Les frontières de décision se recalculent au fil de vos ajustements, sans validation, à positions fixes.
+- **Rendu groupé** : contrairement à Dash et Streamlit, Shiny rassemble les valeurs de toutes les sorties d'un même cycle dans un unique message : les dix tuiles apparaissent ensemble, une fois la dernière calculée.
+- **Score par classificateur** : Chaque tuile porte la proportion de points de l'ensemble de test correctement classés.
 - **Réactivité puissante** : Grâce au système de calculs réactifs de Shiny for Python.
 - **Objectif pédagogique** : Comprenez le comportement des algorithmes grâce à des expérimentations pratiques.
 
@@ -183,8 +185,10 @@ Dépendances de développement :
 2. **Ajuster les paramètres** :
    - Niveau de bruit : Contrôle la difficulté de séparation des classes
    - Nombre d'échantillons : Nombre de points à générer
-   - Graine aléatoire : Pour reproductibilité
-3. **Générer les visualisations** : Cliquez sur le bouton "Générer les Visualisations"
+   - Graine : Détermine le jeu de données, sa répartition en ensembles et
+     l'ajustement des sept classificateurs stochastiques ; les trois classificateurs
+     déterministes n'en dépendent pas
+3. **Observer** : Les visualisations se mettent à jour d'elles-mêmes au fil de vos ajustements
 4. **Voir les résultats** : Observez comment chaque classificateur crée des frontières de décision
 5. **Expérimenter** : Testez différentes combinaisons pour comprendre le comportement des algorithmes
 

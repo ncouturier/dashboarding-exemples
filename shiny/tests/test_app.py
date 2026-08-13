@@ -23,11 +23,45 @@ def test_app_ui_contains_title() -> None:
     assert "Exemples de Classification" in str(app_ui)
 
 
-def test_app_has_generate_button() -> None:
-    """Teste que l'application a un bouton 'Générer'."""
+def test_app_na_plus_de_bouton_de_generation() -> None:
+    """Teste que le bouton 'Générer' a disparu : la mise à jour est continue.
+
+    Inversion volontaire de test_app_has_generate_button : la disparition du bouton
+    doit rester vérifiée, pas simplement cesser de l'être.
+    """
     from app import app_ui
 
-    assert "generate_button" in str(app_ui)
+    interface = str(app_ui)
+    assert "generate_button" not in interface
+    assert "Générer les Visualisations" not in interface
+
+
+def test_app_utilise_le_vocabulaire_du_glossaire() -> None:
+    """Teste que les libellés suivent CONTEXT.md."""
+    from app import app_ui
+
+    interface = str(app_ui)
+    assert "Type de jeu de données" in interface
+    assert "Graine" in interface
+    assert "Type de Dataset" not in interface
+    assert "Seed Aléatoire" not in interface
+
+
+def test_app_construit_chaque_tuile_independamment() -> None:
+    """Teste que le calcul partagé s'arrête à la session, pas aux dix figures.
+
+    Chaque sortie ne construit que sa propre tuile. Cela ne suffit pas à obtenir un
+    rendu progressif — Shiny regroupe les valeurs de toutes les sorties d'un cycle
+    dans un seul message — mais c'en est le préalable, et cela évite que chaque
+    sortie recalcule les dix figures.
+    """
+    from pathlib import Path
+
+    source = (Path(__file__).parent.parent / "app.py").read_text(encoding="utf-8")
+
+    assert "def session_de_calcul() -> Run:" in source
+    assert "build_decision_boundary(session_de_calcul(), classifier_name)" in source
+    assert "trained_classifiers" not in source
 
 
 def test_app_has_all_inputs() -> None:

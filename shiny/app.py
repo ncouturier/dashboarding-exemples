@@ -4,13 +4,18 @@ Application Shiny avec exemples de Classification.
 Visualisation interactive des algorithmes d'apprentissage automatique pour la classification.
 """
 
-from typing import Any, List
-
-import plotly.graph_objects as go
+from plotly.offline import get_plotlyjs_version
 from shiny import App, reactive, render, ui
 
 from classifiers import get_classifier_names
-from pipeline import build_decision_boundary, prepare_run
+from pipeline import Run, build_decision_boundary, prepare_run
+
+# Plotly est chargé une seule fois dans l'en-tête de la page, et non réinjecté par
+# chaque tuile. Une tuile qui embarquerait sa propre balise <script> vers le CDN
+# exécuterait son appel de tracé avant la fin du chargement de la bibliothèque : au
+# premier affichage, les dix emplacements resteraient vides. Le bouton « Générer »
+# masquait ce défaut, le second rendu trouvant la bibliothèque déjà chargée.
+PLOTLY_CDN = f"https://cdn.plot.ly/plotly-{get_plotlyjs_version()}.min.js"
 
 # Définir l'UI
 app_ui = ui.page_fluid(
@@ -31,10 +36,10 @@ app_ui = ui.page_fluid(
         # Sidebar (colonne 3)
         ui.column(
             3,
-            ui.h4("Configuration du Dataset", class_="mb-4"),
-            # Card 1: Type de dataset
+            ui.h4("Configuration du jeu de données", class_="mb-4"),
+            # Card 1 : forme du jeu de données
             ui.card(
-                ui.card_header("Type de Dataset", class_="fw-bold mb-2"),
+                ui.card_header("Type de jeu de données", class_="fw-bold mb-2"),
                 ui.input_select(
                     "dataset_selector",
                     label=None,
@@ -71,7 +76,7 @@ app_ui = ui.page_fluid(
                     ),
                     ui.hr(),
                     ui.p(
-                        "Seed Aléatoire (pour la reproductibilité)",
+                        "Graine",
                         class_="fw-bold mb-2 mt-3",
                     ),
                     ui.input_numeric(
@@ -84,24 +89,19 @@ app_ui = ui.page_fluid(
                 ),
                 class_="mb-3",
             ),
-            # Bouton Générer
-            ui.input_action_button(
-                "generate_button",
-                "Générer les Visualisations",
-                class_="btn btn-primary btn-lg w-100 mb-3",
-            ),
             # Carte d'information
             ui.card(
                 ui.card_body(
                     ui.h6("ℹ️ Comment Utiliser", class_="mb-2"),
                     ui.p(
-                        "1. Sélectionnez un type de dataset",
+                        "1. Sélectionnez une forme de jeu de données",
                         ui.br(),
                         "2. Ajustez le bruit et le nombre d'échantillons",
                         ui.br(),
-                        "3. Définissez un seed aléatoire",
+                        "3. Définissez une graine",
                         ui.br(),
-                        "4. Cliquez sur 'Générer' pour visualiser",
+                        "4. Les frontières de décision se mettent à jour au fil de "
+                        "vos ajustements",
                         class_="small mb-0",
                     ),
                 ),
@@ -144,6 +144,7 @@ app_ui = ui.page_fluid(
     ),
     # Inclure CSS personnalisé
     ui.include_css("www/styles.css"),
+    ui.head_content(ui.tags.script(src=PLOTLY_CDN)),
     title="Exemples de Classification",
 )
 
@@ -156,86 +157,65 @@ def server(input, output, session):
     Gère la réactivité et la génération des visualisations.
     """
 
-    # Calcul réactif: Générer dataset et entraîner tous les classificateurs
+    # Mise à jour continue — comment Shiny for Python s'y prend
+    #
+    # Anti-rebond : reactive.calc ne recalcule qu'une fois par salve d'invalidations,
+    # et les curseurs de Shiny n'émettent qu'au relâchement. La session n'est donc
+    # préparée qu'une fois par ajustement, pas une fois par valeur intermédiaire.
+    #
+    # Supersession : le graphe réactif invalide les sorties dès qu'une entrée change.
+    # Une sortie invalidée est recalculée et sa version précédente n'est jamais peinte.
+    #
+    # Rendu progressif : PAS obtenu ici, et c'est un résultat de la comparaison.
+    # Les dix sorties sont bien indépendantes — chacune construit sa seule tuile, là où
+    # la version précédente faisait attendre à chaque sortie la liste complète des dix
+    # figures. Mais Shiny rassemble les valeurs de toutes les sorties d'un même cycle
+    # dans un unique message de flush : rien n'est peint tant que la dixième tuile
+    # n'est pas calculée. Dash y parvient avec un callback par tuile, Streamlit avec
+    # des emplacements réservés ; Shiny demanderait des sorties asynchrones. La
+    # découpe par tuile reste nécessaire — elle est le préalable à un rendu progressif
+    # — mais elle ne suffit pas.
+
     @reactive.calc
-    def trained_classifiers() -> List[go.Figure]:
+    def session_de_calcul() -> Run:
         """
-        Génère le dataset et entraîne tous les classificateurs.
+        Préparer la session : jeu de données et répartition en ensembles.
+
+        Partagée par les dix tuiles, recalculée une seule fois par ajustement.
 
         Returns:
-            Liste de figures Plotly
+            La session de calcul correspondant aux paramètres courants
         """
-        # Récupérer les paramètres
-        dataset_type = input.dataset_selector()
-        noise = input.noise_slider()
-        n_samples = input.samples_slider()
-        seed = input.seed_input()
-
-        run = prepare_run(
-            dataset_type=dataset_type, noise=noise, n_samples=n_samples, seed=seed
+        return prepare_run(
+            dataset_type=input.dataset_selector(),
+            noise=input.noise_slider(),
+            n_samples=input.samples_slider(),
+            seed=input.seed_input(),
         )
-        return [build_decision_boundary(run, name) for name in get_classifier_names()]
 
-    # Créer les renders pour les 10 classificateurs
-    @render.ui
-    def classifier_0():
-        input.generate_button()  # Dépendre du bouton
-        figures = trained_classifiers()
-        return ui.HTML(figures[0].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
+    def enregistrer_tuile(index: int, classifier_name: str) -> None:
+        """
+        Déclarer la sortie d'une tuile, à position fixe dans la grille.
 
-    @render.ui
-    def classifier_1():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[1].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
+        Args:
+            index: Position de la tuile dans la grille
+            classifier_name: Nom du classificateur affiché à cette position
+        """
 
-    @render.ui
-    def classifier_2():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[2].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
+        @output(id=f"classifier_{index}")
+        @render.ui
+        def tuile() -> ui.HTML:
+            figure = build_decision_boundary(session_de_calcul(), classifier_name)
+            return ui.HTML(
+                figure.to_html(
+                    include_plotlyjs=False,
+                    full_html=False,
+                    config={"displayModeBar": False},
+                )
+            )
 
-    @render.ui
-    def classifier_3():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[3].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
-
-    @render.ui
-    def classifier_4():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[4].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
-
-    @render.ui
-    def classifier_5():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[5].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
-
-    @render.ui
-    def classifier_6():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[6].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
-
-    @render.ui
-    def classifier_7():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[7].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
-
-    @render.ui
-    def classifier_8():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[8].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
-
-    @render.ui
-    def classifier_9():
-        input.generate_button()
-        figures = trained_classifiers()
-        return ui.HTML(figures[9].to_html(include_plotlyjs="cdn", config={"displayModeBar": False}))
+    for index, classifier_name in enumerate(get_classifier_names()):
+        enregistrer_tuile(index, classifier_name)
 
 
 # Créer l'application

@@ -2,7 +2,7 @@
 Fonctions de génération de datasets pour les exemples de classification.
 
 Fournit des datasets synthétiques (moons, cercles, linéairement séparables) avec
-des paramètres configurables pour le bruit, le nombre d'échantillons et le seed aléatoire.
+des paramètres configurables pour le bruit, le nombre d'échantillons et la graine.
 """
 
 from typing import Tuple
@@ -23,7 +23,7 @@ def generate_moons(
     Args:
         n_samples: Nombre d'échantillons à générer
         noise: Écart-type du bruit Gaussien ajouté aux données
-        random_state: Seed aléatoire pour la reproductibilité
+        random_state: Graine, pour la reproductibilité
 
     Returns:
         Tuple de (X, y) où X est la matrice de caractéristiques et y est le vecteur de labels cibles
@@ -44,7 +44,7 @@ def generate_circles(
         n_samples: Nombre d'échantillons à générer
         noise: Écart-type du bruit Gaussien ajouté aux données
         factor: Facteur d'échelle entre le grand cercle et le petit cercle
-        random_state: Seed aléatoire pour la reproductibilité
+        random_state: Graine, pour la reproductibilité
 
     Returns:
         Tuple de (X, y) où X est la matrice de caractéristiques et y est le vecteur de labels cibles
@@ -68,7 +68,7 @@ def generate_linearly_separable(
     Args:
         n_samples: Nombre d'échantillons à générer
         noise: Écart-type du bruit Gaussien (affecte la séparation des classes)
-        random_state: Seed aléatoire pour la reproductibilité
+        random_state: Graine, pour la reproductibilité
 
     Returns:
         Tuple de (X, y) où X est la matrice de caractéristiques et y est le vecteur de labels cibles
