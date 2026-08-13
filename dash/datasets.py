@@ -1,8 +1,8 @@
 """
-Fonctions de génération de datasets pour les exemples de classification.        
+Fonctions de génération de datasets pour les exemples de classification.
 
 Fournit des datasets synthétiques (moons, cercles, linéairement séparables) avec
-configurable parameters for noise, sample count, and random seed.
+des paramètres configurables pour le bruit, le nombre d'échantillons et le seed aléatoire.
 """
 
 from typing import Tuple

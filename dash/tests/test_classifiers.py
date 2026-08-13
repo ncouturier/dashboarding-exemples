@@ -1,4 +1,4 @@
-"""Tests for classifier functions."""
+"""Tests pour les fonctions de classificateurs."""
 
 import pytest
 from sklearn.base import BaseEstimator

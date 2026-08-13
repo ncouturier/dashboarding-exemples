@@ -1,4 +1,4 @@
-"""Tests for dataset generation functions."""
+"""Tests pour les fonctions de génération de datasets."""
 
 import numpy as np
 import pytest

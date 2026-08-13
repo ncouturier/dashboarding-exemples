@@ -1,11 +1,11 @@
 """
 Fonctions de visualisation pour les frontières de décision et les résultats de classification.
 
-Crée des figures Plotly montrant les frontières de décision, les données d'entraînement et de test
+Crée des figures Plotly montrant les frontières de décision, les données d'entraînement et les données de test
 pour chaque classificateur.
 """
 
-from typing import Any, Tuple
+from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
@@ -23,16 +23,16 @@ def create_decision_boundary_plot(
     resolution: float = 0.02,
 ) -> go.Figure:
     """
-    Crée une visualisation de la frontière de décision pour un classificateur.
+    Créer une visualisation de la frontière de décision pour un classificateur.
 
     Args:
         classifier: Classificateur entraîné
-        X_train: Matrice de features d'entraînement
+        X_train: Matrice de caractéristiques d'entraînement
         y_train: Labels d'entraînement
-        X_test: Matrice de features de test
+        X_test: Matrice de caractéristiques de test
         y_test: Labels de test
-        classifier_name: Nom du classificateur pour le titre du graphique
-        resolution: Résolution de la grille (meshgrid) pour la frontière de décision
+        classifier_name: Nom du classificateur pour le titre
+        resolution: Résolution de la grille pour la frontière de décision
 
     Returns:
         Objet Figure Plotly avec la visualisation de la frontière de décision
@@ -73,7 +73,7 @@ def create_decision_boundary_plot(
                 x=X_train[mask, 0],
                 y=X_train[mask, 1],
                 mode="markers",
-                name=f"Train {label}",
+                name=f"Entraînement {label}",
                 marker=dict(
                     size=8,
                     color="blue" if label == 0 else "red",
@@ -104,8 +104,8 @@ def create_decision_boundary_plot(
     # Mettre à jour le layout
     fig.update_layout(
         title=classifier_name,
-        xaxis_title="Feature 1",
-        yaxis_title="Feature 2",
+        xaxis_title="Caractéristique 1",
+        yaxis_title="Caractéristique 2",
         showlegend=True,
         height=300,
         margin=dict(l=40, r=40, t=40, b=40),

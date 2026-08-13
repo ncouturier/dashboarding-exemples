@@ -8,11 +8,9 @@ from typing import Any, List
 
 import plotly.graph_objects as go
 from shiny import App, reactive, render, ui
-from sklearn.model_selection import train_test_split
 
-from classifiers import get_classifiers
-from datasets import generate_circles, generate_linearly_separable, generate_moons
-from visualizations import create_decision_boundary_plot
+from classifiers import get_classifier_names
+from pipeline import build_decision_boundary, prepare_run
 
 # Définir l'UI
 app_ui = ui.page_fluid(
@@ -173,75 +171,10 @@ def server(input, output, session):
         n_samples = input.samples_slider()
         seed = input.seed_input()
 
-        # Générer le dataset en fonction de la sélection
-        if dataset_type == "moons":
-            X, y = generate_moons(n_samples=n_samples, noise=noise, random_state=seed)
-        elif dataset_type == "circles":
-            X, y = generate_circles(
-                n_samples=n_samples, noise=noise, factor=0.5, random_state=seed
-            )
-        else:  # linear
-            X, y = generate_linearly_separable(
-                n_samples=n_samples, noise=noise, random_state=seed
-            )
-
-        # Diviser en ensembles d'entraînement et de test (60/40 split)
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.4, random_state=42
+        run = prepare_run(
+            dataset_type=dataset_type, noise=noise, n_samples=n_samples, seed=seed
         )
-
-        # Obtenir tous les classificateurs
-        classifiers = get_classifiers()
-
-        # Entraîner chaque classificateur et créer la visualisation
-        figures = []
-        for name, classifier in classifiers.items():
-            try:
-                # Entraîner le classificateur
-                classifier.fit(X_train, y_train)
-
-                # Créer le graphique de la frontière de décision
-                fig = create_decision_boundary_plot(
-                    classifier=classifier,
-                    X_train=X_train,
-                    y_train=y_train,
-                    X_test=X_test,
-                    y_test=y_test,
-                    classifier_name=name,
-                    resolution=0.02,
-                )
-
-                # Mettre à jour le layout pour la cohérence
-                fig.update_layout(
-                    height=300,
-                    margin=dict(l=40, r=40, t=50, b=40),
-                    showlegend=False,  # Masquer la légende pour un look plus propre
-                )
-
-                figures.append(fig)
-
-            except Exception as e:
-                # Si le classificateur échoue, créer une figure d'erreur
-                error_fig = go.Figure()
-                error_fig.add_annotation(
-                    text=f"{name}<br><br>Erreur: {str(e)}",
-                    xref="paper",
-                    yref="paper",
-                    x=0.5,
-                    y=0.5,
-                    showarrow=False,
-                    font=dict(size=12, color="red"),
-                )
-                error_fig.update_layout(
-                    title=name,
-                    xaxis=dict(visible=False),
-                    yaxis=dict(visible=False),
-                    margin=dict(l=20, r=20, t=40, b=20),
-                    height=300,
-                )
-                figures.append(error_fig)
-
-        return figures
+        return [build_decision_boundary(run, name) for name in get_classifier_names()]
 
     # Créer les renders pour les 10 classificateurs
     @render.ui

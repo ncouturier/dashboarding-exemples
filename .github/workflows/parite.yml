@@ -1,0 +1,38 @@
+name: Parité
+
+# La comparaison de trois solutions de dashboarding n'est valide que si tout le code
+# non spécifique à la solution est identique. Cette vérification empêche la dérive.
+# Voir docs/adr/0001-parite-stricte-entre-implementations.md
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  parite:
+    name: Vérifier la parité entre implémentations
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Vérifier la parité
+        run: ./check-parity.sh
+
+  tests:
+    name: Tests (${{ matrix.implementation }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        implementation: [dash, shiny, streamlit]
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Lancer les tests
+        working-directory: ${{ matrix.implementation }}
+        run: uv run --extra dev pytest -q
