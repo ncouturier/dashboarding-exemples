@@ -208,3 +208,9 @@ __marimo__/
 
 # Agent skills: local markdown issue tracker
 .scratch/
+
+# macOS
+.DS_Store
+
+# Claude Code local settings
+.claude/
